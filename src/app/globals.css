@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+:root {
+  --background: #07090d;
+  --foreground: #e7f7ef;
+  --muted: #93a39a;
+  --panel: rgba(16, 20, 27, 0.88);
+  --line: rgba(140, 255, 196, 0.22);
+  --neon: #3dff9a;
+  --cyan: #49c8ff;
+  --gold: #f5c15d;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-outfit);
+  --font-display: var(--font-syne);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-outfit), sans-serif;
+  background-color: var(--background);
+  background-image:
+    radial-gradient(920px 460px at 8% -12%, rgba(73, 200, 255, 0.16), transparent 58%),
+    radial-gradient(760px 420px at 100% 0%, rgba(61, 255, 154, 0.12), transparent 52%),
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: auto, auto, 52px 52px, 52px 52px;
+  background-attachment: fixed;
+}
+
+button,
+[role="button"] {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+::selection {
+  background: rgba(61, 255, 154, 0.28);
+  color: white;
+}
+
+.scanline {
+  background: linear-gradient(180deg, transparent, rgba(61, 255, 154, 0.0) 20%, rgba(73, 200, 255, 0.85), rgba(61, 255, 154, 0) 80%);
+  animation: sweep 1.6s linear infinite;
+}
+
+.pulse-ring {
+  animation: pulse 1.4s ease-out infinite;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateY(-120%);
+  }
+  to {
+    transform: translateY(220%);
+  }
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scanline,
+  .pulse-ring {
+    animation: none;
+  }
+}
