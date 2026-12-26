@@ -37,6 +37,16 @@ export function isCurrencyCode(value: string): value is CurrencyCode {
   return CURRENCY_OPTIONS.some((option) => option.code === value);
 }
 
+export function formatRateDate(timestamp: number | null) {
+  const date = new Date(timestamp ?? Date.now());
+  const safe = Number.isNaN(date.getTime()) ? new Date() : date;
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(safe);
+}
+
 export function formatListedUsd(amount: number) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -76,8 +86,8 @@ export function formatPrice(usdAmount: number, currency: string, rates: Record<s
   }
 }
 
-function readCache(): Record<string, number> | null {
-  if (memoryCache && Date.now() - memoryCache.savedAt < HOUR) return memoryCache.rates;
+function readFreshCache(): RateCache | null {
+  if (memoryCache && Date.now() - memoryCache.savedAt < HOUR) return memoryCache;
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(RATES_KEY);
@@ -86,10 +96,14 @@ function readCache(): Record<string, number> | null {
     if (!parsed?.rates || typeof parsed.savedAt !== "number") return null;
     if (Date.now() - parsed.savedAt >= HOUR) return null;
     memoryCache = parsed;
-    return parsed.rates;
+    return parsed;
   } catch {
     return null;
   }
+}
+
+function readCache(): Record<string, number> | null {
+  return readFreshCache()?.rates ?? null;
 }
 
 function writeCache(rates: Record<string, number>) {
@@ -122,18 +136,24 @@ export async function loadRates() {
 export function useCurrency() {
   const [currency, setCurrencyState] = useState<CurrencyCode>("USD");
   const [rates, setRates] = useState<Record<string, number>>(FALLBACK_RATES);
+  const [ratesUpdatedAt, setRatesUpdatedAt] = useState<number | null>(null);
 
   useEffect(() => {
     const saved = window.localStorage.getItem(CURRENCY_KEY);
     if (saved && isCurrencyCode(saved)) setCurrencyState(saved);
 
-    const cached = readCache();
-    if (cached) setRates(cached);
+    const cached = readFreshCache();
+    if (cached) {
+      setRates(cached.rates);
+      setRatesUpdatedAt(cached.savedAt);
+    }
 
     let active = true;
     if (!cached) {
       void loadRates().then((next) => {
-        if (active) setRates(next);
+        if (!active) return;
+        setRates(next);
+        setRatesUpdatedAt(memoryCache?.savedAt ?? Date.now());
       });
     }
     return () => {
@@ -151,5 +171,5 @@ export function useCurrency() {
     }
   }
 
-  return { currency, setCurrency, rates };
+  return { currency, setCurrency, rates, ratesUpdatedAt };
 }

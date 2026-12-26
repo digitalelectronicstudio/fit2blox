@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Check, Copy, LogIn } from "lucide-react";
 import { createClient } from "@/lib/supabase/browser";
 import { CurrencySelect } from "@/components/CurrencySelect";
-import { formatListedIdr, formatListedUsd, formatPrice, useCurrency } from "@/lib/currency";
+import { formatPrice, formatRateDate, useCurrency } from "@/lib/currency";
 import { getPlan } from "@/lib/plans";
 import { useAccount } from "@/lib/use-account";
 
@@ -14,9 +14,10 @@ export function CheckoutScreen() {
   const params = useSearchParams();
   const plan = getPlan(params.get("plan"));
   const { user, loading } = useAccount();
-  const { currency, setCurrency, rates } = useCurrency();
+  const { currency, setCurrency, rates, ratesUpdatedAt } = useCurrency();
   const [copied, setCopied] = useState(false);
   const supabase = useMemo(() => createClient(), []);
+  const livePrice = plan ? formatPrice(plan.usd, currency, rates) : "";
 
   async function signIn() {
     const next = plan ? `/checkout?plan=${plan.id}` : "/checkout";
@@ -30,8 +31,8 @@ export function CheckoutScreen() {
     if (!plan) return;
     const lines = [
       `Email: ${user?.email || "Not signed in"}`,
-      `User ID: ${user?.id || "Not signed in"}`,
-      `Selected Plan: ${plan.name} (${plan.tokens} Scan Tokens, ${formatListedUsd(plan.usd)} / ${formatListedIdr(plan.idr)})`,
+      `Account Reference ID: ${user?.id || "Not signed in"}`,
+      `Selected Plan: ${plan.name} (${plan.tokens} Scan Tokens, ${livePrice})`,
     ];
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
@@ -76,21 +77,14 @@ export function CheckoutScreen() {
         <section className="mt-8 space-y-4">
           <article className="rounded-3xl border border-[#3dff9a]/35 bg-[linear-gradient(160deg,rgba(61,255,154,0.14),rgba(16,20,27,0.92))] p-5 sm:p-6">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8effc4]">{plan.name}</p>
-            <p className="mt-3 font-display text-4xl font-extrabold text-white">
-              {formatPrice(plan.usd, currency, rates)}
+            <p className="mt-3 font-display text-4xl font-extrabold text-white">{livePrice}</p>
+            <p className="mt-2 text-xs font-medium text-[#8ea199]">
+              The price is up to date ({formatRateDate(ratesUpdatedAt)})
             </p>
-            <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-3">
+            <dl className="mt-5 text-sm">
               <div>
                 <dt className="text-[#9aafa6]">Tokens</dt>
                 <dd className="mt-1 font-semibold text-white">{plan.tokens} Scan Tokens</dd>
-              </div>
-              <div>
-                <dt className="text-[#9aafa6]">USD price</dt>
-                <dd className="mt-1 font-semibold text-white">{formatListedUsd(plan.usd)}</dd>
-              </div>
-              <div>
-                <dt className="text-[#9aafa6]">IDR price</dt>
-                <dd className="mt-1 font-semibold text-[#f5c15d]">{formatListedIdr(plan.idr)}</dd>
               </div>
             </dl>
             <p className="mt-4 text-sm text-[#b7c7bf]">{plan.blurb}</p>
@@ -101,7 +95,7 @@ export function CheckoutScreen() {
               Automated Payment Gateway (Lemon Squeezy & QRIS) Coming Soon
             </p>
             <p className="mt-2 text-sm leading-6 text-[#b7d7e4]">
-              Copy your order details and send them with your payment while automatic verification is being finished. Tokens are added to the User ID below.
+              Copy your order details and send them with your payment while automatic verification is being finished. Tokens are added to the account reference below.
             </p>
           </article>
 
@@ -116,8 +110,8 @@ export function CheckoutScreen() {
                   <dd className="mt-1 break-all font-semibold text-white">{user.email || "Google account"}</dd>
                 </div>
                 <div>
-                  <dt className="text-[#9aafa6]">User ID</dt>
-                  <dd className="mt-1 break-all font-mono text-[#d9ffe9]">{user.id}</dd>
+                  <dt className="text-[#9aafa6]">Account Reference ID</dt>
+                  <dd className="mt-1 break-all font-mono text-xs text-[#8ea199]">{user.id}</dd>
                 </div>
               </dl>
             ) : (
@@ -142,6 +136,17 @@ export function CheckoutScreen() {
               {copied ? "Order details copied" : "Copy Order Details"}
             </button>
           </article>
+
+          <p className="text-sm leading-6 text-[#9aafa6]">
+            Need help with this order? Email{" "}
+            <a
+              href="mailto:digitalelectronicstudio@gmail.com"
+              className="font-semibold text-[#49c8ff] underline-offset-4 hover:underline"
+            >
+              digitalelectronicstudio@gmail.com
+            </a>
+            .
+          </p>
         </section>
       )}
     </main>

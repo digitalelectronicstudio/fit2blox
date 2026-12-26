@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Check, Copy, LogIn, Sparkles, Ticket } from "lucide-react";
 import { createClient } from "@/lib/supabase/browser";
 import { CurrencySelect } from "@/components/CurrencySelect";
-import { formatListedIdr, formatListedUsd, formatPrice, useCurrency } from "@/lib/currency";
+import { formatPrice, formatRateDate, useCurrency } from "@/lib/currency";
 import { PLANS } from "@/lib/plans";
 import { useAccount } from "@/lib/use-account";
 
@@ -23,7 +23,7 @@ export function SettingsScreen() {
   const requested = params.get("tab");
   const tab: TabId = TABS.some((item) => item.id === requested) ? (requested as TabId) : "overview";
   const { user, tokens, loading } = useAccount();
-  const { currency, setCurrency, rates } = useCurrency();
+  const { currency, setCurrency, rates, ratesUpdatedAt } = useCurrency();
   const supabase = useMemo(() => createClient(), []);
 
   async function signIn() {
@@ -81,7 +81,13 @@ export function SettingsScreen() {
           <Overview user={user} tokens={tokens} loading={loading} onSignIn={signIn} />
         )}
         {tab === "billing" && (
-          <Billing currency={currency} rates={rates} signedIn={Boolean(user)} onSignIn={signIn} />
+          <Billing
+            currency={currency}
+            rates={rates}
+            ratesUpdatedAt={ratesUpdatedAt}
+            signedIn={Boolean(user)}
+            onSignIn={signIn}
+          />
         )}
         {tab === "about" && <About />}
       </section>
@@ -118,24 +124,29 @@ function Overview({
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-      <article className="rounded-3xl border border-white/10 bg-[var(--panel)] p-5 sm:p-6">
+      <article className="flex flex-col rounded-3xl border border-white/10 bg-[var(--panel)] p-5 sm:p-6">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#49c8ff]">Google account</p>
         <h1 className="mt-3 break-all font-display text-2xl font-extrabold text-white sm:text-3xl">
           {user.email || "Google account"}
         </h1>
-        <p className="mt-4 text-sm text-[#9aafa6]">User ID for payment and support</p>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <code className="max-w-full truncate rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-[#d9ffe9]">
-            {user.id}
-          </code>
-          <button
-            type="button"
-            onClick={copyId}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#3dff9a]/40 px-3 text-xs font-bold text-[#8effc4] hover:bg-[#3dff9a]/10"
-          >
-            {copied ? <Check size={14} /> : <Copy size={14} />}
-            {copied ? "Copied" : "Copy User ID"}
-          </button>
+        <p className="mt-3 text-sm leading-6 text-[#b7c7bf]">
+          Scan tokens and top-ups stay on this Google account.
+        </p>
+        <div className="mt-8 border-t border-white/10 pt-4">
+          <p className="text-[11px] leading-5 text-[#7d8f86]">
+            Account Reference ID (share this only if you need support)
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <code className="max-w-full truncate font-mono text-[11px] text-[#8ea199]">{user.id}</code>
+            <button
+              type="button"
+              onClick={copyId}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8effc4] hover:underline"
+            >
+              {copied ? <Check size={12} /> : <Copy size={12} />}
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </div>
         </div>
       </article>
 
@@ -164,11 +175,13 @@ function Overview({
 function Billing({
   currency,
   rates,
+  ratesUpdatedAt,
   signedIn,
   onSignIn,
 }: {
   currency: string;
   rates: Record<string, number>;
+  ratesUpdatedAt: number | null;
   signedIn: boolean;
   onSignIn: () => void;
 }) {
@@ -177,7 +190,10 @@ function Billing({
       <div className="max-w-2xl">
         <h1 className="font-display text-3xl font-extrabold text-white">Top up scan tokens</h1>
         <p className="mt-2 text-sm leading-6 text-[#b7c7bf]">
-          Prices follow the currency in the header. The published USD and rupiah list prices stay on every pack.
+          One price, converted live into the currency selected in the header.
+        </p>
+        <p className="mt-1 text-xs font-medium text-[#8ea199]">
+          The price is up to date ({formatRateDate(ratesUpdatedAt)})
         </p>
       </div>
       {!signedIn && (
@@ -189,24 +205,23 @@ function Billing({
         {PLANS.map((plan) => (
           <article
             key={plan.id}
-            className={`relative flex flex-col rounded-3xl border p-5 ${
+            className={`flex flex-col rounded-3xl border p-5 sm:p-6 ${
               plan.popular
                 ? "border-[#3dff9a] bg-[#3dff9a]/10 shadow-[0_0_32px_rgba(61,255,154,0.12)]"
                 : "border-white/10 bg-[#10141b]"
             }`}
           >
-            {plan.popular && (
-              <span className="absolute right-4 top-4 rounded-full bg-[#f5c15d] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#1a1406]">
-                Most Popular
-              </span>
-            )}
+            <div className="mb-4 flex h-6 items-center">
+              {plan.popular ? (
+                <span className="rounded-full bg-[#f5c15d] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#1a1406]">
+                  Most Popular
+                </span>
+              ) : null}
+            </div>
             <h2 className="font-display text-2xl font-extrabold text-white">{plan.name}</h2>
             <p className="mt-3 text-sm font-semibold text-[#49c8ff]">{plan.tokens} Scan Tokens</p>
             <p className="mt-4 font-display text-4xl font-extrabold text-white">
               {formatPrice(plan.usd, currency, rates)}
-            </p>
-            <p className="mt-2 text-sm text-[#d7c59a]">
-              {formatListedUsd(plan.usd)} / {formatListedIdr(plan.idr)}
             </p>
             <p className="mt-4 flex-1 text-sm leading-6 text-[#b7c7bf]">{plan.blurb}</p>
             <Link
@@ -244,15 +259,13 @@ function About() {
       <article className="rounded-3xl border border-white/10 bg-black/25 p-5 sm:p-6">
         <h2 className="font-display text-xl font-bold text-white">Support</h2>
         <p className="mt-3 text-sm leading-7 text-[#b7c7bf]">
-          For manual top-ups and account help, contact Digital Electronic Studio and include the User ID from the Overview tab. That ID is how a payment is matched to your token balance.
+          For manual top-ups and account help, email Digital Electronic Studio and include the Account Reference ID from the Overview tab. That ID is how a payment is matched to your token balance.
         </p>
         <a
-          href="https://github.com/digitalelectronicstudio/fit2blox"
-          target="_blank"
-          rel="noopener noreferrer"
+          href="mailto:digitalelectronicstudio@gmail.com"
           className="mt-4 inline-flex text-sm font-semibold text-[#49c8ff] underline-offset-4 hover:underline"
         >
-          github.com/digitalelectronicstudio/fit2blox
+          digitalelectronicstudio@gmail.com
         </a>
       </article>
     </div>
@@ -265,7 +278,7 @@ function SignInCard({ onSignIn, compact = false }: { onSignIn: () => void; compa
       <h2 className="font-display text-2xl font-extrabold text-white">Sign in to see your account</h2>
       {!compact && (
         <p className="mt-2 max-w-xl text-sm leading-6 text-[#b7c7bf]">
-          Google sign-in unlocks your 3 free scans, your User ID, and the token balance tied to future top-ups.
+          Google sign-in unlocks your 3 free scans, your account reference, and the token balance tied to future top-ups.
         </p>
       )}
       <button
