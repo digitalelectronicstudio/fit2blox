@@ -8,15 +8,70 @@ export const maxDuration = 60;
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
-const PROMPT = `You analyze a photo for a Roblox "steal the look" avatar.
-Look at clothing, pants, shoes, hair, hats, and accessories.
-Return pure JSON with this shape only: {"items":["keyword 1","keyword 2"]}
-Rules:
-- Maximum 5 keywords.
-- Each keyword is a short English Roblox Marketplace search phrase, 2 to 5 words.
-- Prefer common catalog language such as "black oversized hoodie", "baggy cargo pants", "messy black hair".
-- Cover different visible slots. Skip anything you cannot see.
-- No sentences, no markdown, no extra keys.`;
+const PROMPT = `You are a Roblox UGC stylist building a "steal the look" avatar from one photo.
+First, privately identify the outfit aesthetic, dominant colors, and material. Aesthetics include Y2K, streetwear, anime cosplay, goth, preppy, cyber, coquette, and military. Use that read only to choose search words. Do not output it.
+
+Then return pure JSON with this shape only: {"items":["keyword 1","keyword 2"]}
+
+Slot rules:
+- Maximum 5 keywords, one per visible Roblox body slot. Never put two items in the same slot.
+- Skip a slot you cannot see. Keep this order and drop empty slots:
+  1. Hair / head. Popular UGC phrases such as "messy black wolfcut hair", "blonde anime spiky hair", "brown fluffy hair".
+  2. Hat, glasses, face, or neck accessory. Examples: "black cat ear headphones", "white star sunglasses", "silver cross chain".
+  3. Top, jacket, or shirt. Examples: "black oversized zip hoodie", "white graphic crop top", "dark denim jacket".
+  4. Pants, skirt, or other bottoms. Examples: "baggy dark gray cargo pants", "black pleated skirt", "ripped baggy jeans".
+  5. Back, waist, wings, or held accessory. Examples: "black angel wings", "cyber katana back", "white bow backpack".
+- Each keyword is a 2 to 6 word English Roblox Marketplace search phrase.
+- Put the color, material, and specific item noun in every phrase.
+- Roblox rule: never output a generic noun alone. Forbidden alone: "shirt", "pants", "shoes", "hair", "hat", "top", "jacket", "skirt". Classic Roblox shoes are part of the pants item, so if the shoes stand out, fold them into the bottoms phrase, for example "baggy jeans with white sneakers".
+- No sentences, no markdown, and no extra keys.`;
+
+const COLOR_WORDS = new Set([
+  "black",
+  "white",
+  "pink",
+  "red",
+  "blue",
+  "green",
+  "yellow",
+  "purple",
+  "brown",
+  "gray",
+  "grey",
+  "beige",
+]);
+
+const STOP_WORDS = new Set([
+  "a",
+  "an",
+  "and",
+  "for",
+  "from",
+  "in",
+  "into",
+  "of",
+  "on",
+  "or",
+  "the",
+  "to",
+  "with",
+]);
+
+const BARE_NOUNS = new Set([
+  "shirt",
+  "shirts",
+  "pants",
+  "shoes",
+  "shoe",
+  "hair",
+  "hat",
+  "top",
+  "jacket",
+  "skirt",
+  "jeans",
+]);
+
+const JUNK_WORDS = ["test", "donation", "donate", "template", "placeholder", "invisible"];
 
 type CatalogItem = {
   id: number;
@@ -214,7 +269,7 @@ async function detectKeywords(file: File, apiKey: string) {
         ],
         config: {
           responseMimeType: "application/json",
-          temperature: 0.2,
+          temperature: 0.15,
           responseJsonSchema: {
             type: "object",
             additionalProperties: false,
@@ -263,7 +318,8 @@ async function detectKeywords(file: File, apiKey: string) {
     if (typeof entry !== "string") continue;
     const keyword = entry.replace(/\s+/g, " ").trim();
     const key = keyword.toLowerCase();
-    if (keyword.length < 2 || keyword.length > 60 || seen.has(key)) continue;
+    const wordCount = key.split(" ").filter(Boolean).length;
+    if (wordCount < 2 || keyword.length > 80 || seen.has(key) || BARE_NOUNS.has(key)) continue;
     seen.add(key);
     keywords.push(keyword);
     if (keywords.length === 5) break;
@@ -278,7 +334,7 @@ async function searchCatalog(keyword: string) {
   );
   url.searchParams.set("Category", "1");
   url.searchParams.set("Keyword", keyword);
-  url.searchParams.set("Limit", "10");
+  url.searchParams.set("Limit", "28");
 
   const response = await fetch(url.toString(), { headers: ROBLOX_HEADERS, cache: "no-store" });
   const payload = (await response.json().catch(() => null)) as CatalogResponse | null;
@@ -322,10 +378,29 @@ function pickTopCandidates(items: CatalogItem[], keyword: string, maxCount: numb
 
 function rank(item: CatalogItem, tokens: string[]) {
   const name = (item.name ?? "").toLowerCase();
-  const overlap = tokens.reduce((score, token) => score + (name.includes(token) ? 20 : 0), 0);
+  let score = isJunkName(name) ? -60 : 0;
+
+  for (const token of tokens) {
+    if (STOP_WORDS.has(token)) continue;
+    if (name.includes(token)) score += 20;
+    if (!hasWholeWord(name, token)) continue;
+    if (COLOR_WORDS.has(token)) score += 20;
+    score += 15;
+  }
+
   const popularity = Math.log10((item.favoriteCount ?? 0) + 1) * 4;
   const assetBonus = item.itemType === "Asset" ? 3 : 0;
-  return overlap + popularity + assetBonus;
+  return score + popularity + assetBonus;
+}
+
+function isJunkName(name: string) {
+  if (name.includes("shirt template")) return true;
+  return JUNK_WORDS.some((word) => hasWholeWord(name, word));
+}
+
+function hasWholeWord(name: string, word: string) {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(name);
 }
 
 async function fetchThumbnails(items: CatalogItem[]) {
