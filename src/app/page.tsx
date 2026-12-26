@@ -1,15 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   ImagePlus,
   LogIn,
   LogOut,
   ScanSearch,
+  Settings,
   Sparkles,
   Ticket,
   Trash2,
   WandSparkles,
+  X,
 } from "lucide-react";
 import type { CatalogMatch, ScanFailure, ScanSuccess } from "@/lib/scan";
 import { CatalogCards, type SlotGroup } from "@/components/CatalogCards";
@@ -45,6 +48,8 @@ export default function Home() {
   const [result, setResult] = useState<ExtendedScanSuccess | null>(null);
   const [selectedIdx, setSelectedIdx] = useState<Record<string, number>>({});
   const [copiedIds, setCopiedIds] = useState(false);
+  const [outOfTokensOpen, setOutOfTokensOpen] = useState(false);
+  const closeOutOfTokens = useCallback(() => setOutOfTokensOpen(false), []);
 
   const loadAccount = useCallback(async () => {
     try {
@@ -177,8 +182,7 @@ export default function Home() {
       return;
     }
     if (tokens !== null && tokens <= 0) {
-      setError("No scans left. You have used all 3 free tokens.");
-      setStatus("error");
+      setOutOfTokensOpen(true);
       return;
     }
 
@@ -196,6 +200,11 @@ export default function Home() {
       const payload = (await response.json()) as ExtendedScanSuccess & ScanFailure;
       await loadAccount();
 
+      if (response.status === 403) {
+        setOutOfTokensOpen(true);
+        setStatus("idle");
+        return;
+      }
       if (!response.ok) {
         setResult(
           payload.keywords
@@ -237,11 +246,23 @@ export default function Home() {
         <div className="flex flex-wrap items-center gap-3">
           {!authLoading && user ? (
             <>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#3dff9a]/40 bg-[#3dff9a]/10 px-3.5 py-1.5 text-xs font-bold text-[#8effc4]">
+              <Link
+                href="/settings"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#3dff9a]/40 bg-[#3dff9a]/10 px-3.5 py-1.5 text-xs font-bold text-[#8effc4] transition hover:bg-[#3dff9a]/20"
+              >
                 <Ticket size={14} />
                 {tokens ?? 0} {tokens === 1 ? "scan" : "scans"} left
-              </span>
-              <span className="hidden text-xs text-[#9aafa6] sm:inline">{user.email}</span>
+              </Link>
+              <Link href="/settings" className="hidden max-w-48 truncate text-xs text-[#9aafa6] underline-offset-4 hover:text-white hover:underline sm:inline">
+                {user.email}
+              </Link>
+              <Link
+                href="/settings"
+                aria-label="Settings"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white transition hover:bg-white/10"
+              >
+                <Settings size={14} />
+              </Link>
               <button
                 type="button"
                 onClick={signOut}
@@ -347,8 +368,14 @@ export default function Home() {
           ) : (
             <button
               type="button"
-              onClick={scanOutfit}
-              disabled={!file || status === "scanning" || noTokensLeft}
+              onClick={() => {
+                if (noTokensLeft) {
+                  setOutOfTokensOpen(true);
+                  return;
+                }
+                void scanOutfit();
+              }}
+              disabled={status === "scanning" || (!noTokensLeft && !file)}
               className="mt-4 flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-[#3dff9a] text-base font-bold text-[#062116] shadow-[0_0_32px_rgba(61,255,154,0.28)] transition hover:bg-[#6dffb4] disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none"
             >
               {status === "scanning" ? (
@@ -359,8 +386,6 @@ export default function Home() {
                   </span>
                   {STEPS[step]}
                 </>
-              ) : noTokensLeft ? (
-                "No scans left"
               ) : (
                 <>
                   <ScanSearch size={18} />
@@ -427,6 +452,62 @@ export default function Home() {
         <WandSparkles size={15} />
         Prices come from the public Roblox catalog and can change.
       </footer>
+      <OutOfTokensModal open={outOfTokensOpen} onClose={closeOutOfTokens} />
     </main>
+  );
+}
+
+function OutOfTokensModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  useEffect(() => {
+    if (!open) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-sm"
+      role="presentation"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="out-of-tokens-title"
+        className="w-full max-w-md rounded-3xl border border-[#3dff9a]/40 bg-[#10141b] p-6 shadow-[0_0_48px_rgba(61,255,154,0.16)]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#f5c15d]/15 text-[#f5c15d] ring-1 ring-[#f5c15d]/40">
+            <Ticket size={22} />
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="grid h-9 w-9 place-items-center rounded-full text-[#9aafa6] hover:bg-white/10 hover:text-white"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <h2 id="out-of-tokens-title" className="mt-4 font-display text-2xl font-extrabold text-white">
+          You are out of scan tokens
+        </h2>
+        <p className="mt-3 text-sm leading-6 text-[#b7c7bf]">
+          You have used all 3 free scan tokens. Top up to keep turning outfits into Roblox avatar kits.
+        </p>
+        <Link
+          href="/settings?tab=billing"
+          className="mt-6 flex h-12 items-center justify-center rounded-2xl bg-[#3dff9a] text-sm font-bold text-[#062116] hover:bg-[#6dffb4]"
+        >
+          View Plans & Top Up
+        </Link>
+      </div>
+    </div>
   );
 }
